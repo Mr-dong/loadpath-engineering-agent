@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="490" viewBox="0 0 1000 490">
+<defs>
+  <marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#4f6576"/></marker>
+  <style>text{font-family:Arial,sans-serif;fill:#193445}.h{font-size:21px;font-weight:bold}.t{font-size:15px}.box{fill:#fff;stroke:#87a3b3;stroke-width:1.5}.line{fill:none;stroke:#4f6576;stroke-width:2;marker-end:url(#a)}</style>
+</defs>
+<rect width="1000" height="490" rx="16" fill="#edf3f5"/>
+<text x="30" y="37" class="h">Loadpath · engineering agent architecture</text>
+<rect x="24" y="74" width="220" height="365" rx="12" fill="#dce9ee"/>
+<text x="42" y="105" class="h">Task container</text>
+<rect class="box" x="42" y="126" width="184" height="66" rx="8"/>
+<text class="t" x="55" y="151">Project files</text><text class="t" x="55" y="174">PDF, CAD, tables</text>
+<rect class="box" x="42" y="210" width="184" height="66" rx="8"/>
+<text class="t" x="55" y="235">Shell and files</text><text class="t" x="55" y="258">Local solvers</text>
+<rect class="box" x="42" y="294" width="184" height="66" rx="8"/>
+<text class="t" x="55" y="319">MCP applications</text><text class="t" x="55" y="342">Tool catalog</text>
+<rect class="box" x="42" y="378" width="184" height="42" rx="8"/>
+<text class="t" x="55" y="404">Deliverables</text>
+<rect x="290" y="74" width="400" height="365" rx="12" fill="#e0eee8" stroke="#8eb3a0"/>
+<text class="h" x="310" y="105">Loadpath harness</text>
+<rect class="box" x="310" y="125" width="360" height="52" rx="8"/>
+<text class="t" x="329" y="156">WebSocket transport and MCP discovery</text>
+<rect class="box" x="310" y="204" width="170" height="72" rx="8"/>
+<text class="t" x="325" y="232">Worker loop</text><text class="t" x="325" y="254">Tools and context</text>
+<rect class="box" x="500" y="204" width="170" height="72" rx="8"/>
+<text class="t" x="515" y="232">Fresh review</text><text class="t" x="515" y="254">Evidence checks</text>
+<rect class="box" x="310" y="320" width="360" height="58" rx="8"/>
+<text class="t" x="329" y="345">Repair when review finds gaps</text><text class="t" x="329" y="365">Finish with paths and results</text>
+<path class="line" d="M244 236H265V151H310"/>
+<path class="line" d="M395 177V204"/>
+<path class="line" d="M480 239H500"/>
+<path class="line" d="M585 276V300H490V320"/>
+<path class="line" d="M310 350H270V399H226"/>
+<rect x="737" y="130" width="235" height="154" rx="12" fill="#f6e8d1" stroke="#c7a269"/>
+<text class="h" x="755" y="164">Model gateway</text>
+<text class="t" x="755" y="195">Sponsored model</text>
+<text class="t" x="755" y="219">Tool calls and usage</text>
+<text class="t" x="755" y="243">Bounded retries</text>
+<path class="line" d="M670 239H737"/>
+<text class="t" x="730" y="339">No external task network</text>
+<text class="t" x="730" y="362">Model calls via proxy</text>
+<text class="t" x="30" y="472">Task evidence flows through the evaluator protocol. Review starts with a fresh conversation.</text>
+</svg>
