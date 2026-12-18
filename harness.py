@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -62,13 +63,13 @@ def clipped(s, limit=18000):
         return s
     return s[:limit//2] + "\n[output shortened; request a narrower range]\n" + s[-limit//2:]
 
-async def execute(name, args, wire, mcp, review=False):
+async def execute(name, args, wire, mcp, review=False, reserve=0):
     try:
         if name == "shell":
             command = args["command"]
             # Review instructions request read-only commands. Shell access is needed for recomputation.
-            r = await wire.shell(command, min(600, max(1, int(wire.remaining() - 5)))
-                                  if wire.deadline is not None else 300)
+            r = await wire.shell(command, min(600, max(1, int(wire.remaining() - reserve - 5)))
+                                  if math.isfinite(wire.remaining()) else 300)
             return clipped(json.dumps(r, ensure_ascii=False))
         if name == "read":
             data, truncated = await wire.read(args["path"])
@@ -158,15 +159,17 @@ class History:
                 if isinstance(message.get("content"), list):
                     message["content"] = "[Page image viewed earlier; render again if needed.]"
 
-async def loop(gateway, wire, mcp, system, task, review=False, max_turns=90):
+async def loop(gateway, wire, mcp, system, task, review=False, max_turns=90, reserve=0):
     hist = History(system, task)
     tools = READ_TOOLS if review else TOOLS
+    remaining = lambda: max(0, wire.remaining() - reserve)
+    nudges = 0
     for _ in range(max_turns):
-        if wire.remaining() < 20:
+        if remaining() < 20:
             break
         hist.trim()
         try:
-            ask = asyncio.create_task(gateway.ask(hist.messages(), tools, wire.remaining))
+            ask = asyncio.create_task(gateway.ask(hist.messages(), tools, remaining))
             cancel = asyncio.create_task(wire.cancelled.wait())
             try:
                 finished, _ = await asyncio.wait((ask, cancel), return_when=asyncio.FIRST_COMPLETED)
@@ -182,6 +185,10 @@ async def loop(gateway, wire, mcp, system, task, review=False, max_turns=90):
             if not hist.trim(force=True):
                 raise
             continue
+        except (TimeoutError, asyncio.TimeoutError):
+            if remaining() < 30:
+                break
+            raise
         if usage:
             details = usage.get("prompt_tokens_details") or {}
             await wire.send({"type": "usage", "model": gateway.name,
@@ -191,6 +198,11 @@ async def loop(gateway, wire, mcp, system, task, review=False, max_turns=90):
         calls = msg.get("tool_calls") or []
         content = msg.get("content") or ""
         if not calls:
+            if msg.get("_finish_reason") == "length" and nudges < 3:
+                nudges += 1
+                hist.turns.append([{"role": "assistant", "content": content or "Response interrupted."},
+                                   {"role": "user", "content": "Response was truncated. Continue the work and finish the requested files."}])
+                continue
             if content.strip():
                 return content
             hist.turns.append([{"role": "assistant", "content": "I need to continue."}])
@@ -212,7 +224,7 @@ async def loop(gateway, wire, mcp, system, task, review=False, max_turns=90):
         images = []
         for call in clean_calls:
             fn = call["function"]
-            output = await execute(fn["name"], json.loads(fn["arguments"]), wire, mcp, review)
+            output = await execute(fn["name"], json.loads(fn["arguments"]), wire, mcp, review, reserve)
             if isinstance(output, dict) and "image" in output:
                 images.append(output["image"])
                 output = "Page rendered. Image follows."
@@ -236,28 +248,66 @@ async def run_session(ws):
     instruction = str(task.get("instruction", ""))
     context = "Working directory: " + str(task.get("workdir", "/app")) + "\nTask:\n" + instruction
     try:
+        import shlex
+        helpers = {"engineering.py": "loadpath_engineering.py",
+                   "quantities.py": "loadpath_quantities.py", "output_audit.py": "loadpath_audit.py"}
+        installed = set()
+        for source, target in helpers.items():
+            try:
+                await wire.write("/tmp/" + target, Path(__file__).with_name(source).read_text())
+                installed.add(target)
+            except RuntimeError:
+                pass
         try:
-            await wire.write("/tmp/loadpath_engineering.py",
-                             Path(__file__).with_name("engineering.py").read_text())
-            context += """
+            if "loadpath_engineering.py" in installed:
+                context += """
 Task-local helper: python3 /tmp/loadpath_engineering.py inspect FILE --limit 100
 extracts PDF text, spreadsheet cells/formulas, CSV rows or IFC/DXF entity counts.
 Use convert VALUE SOURCE TARGET for dimension-checked conversions, and
 clash BOXES.json for axis-aligned bounding box overlaps. Bounding boxes are
 only a preliminary check for rotated or complex geometry.
 """
+            if "loadpath_quantities.py" in installed:
+                context += """
+For critical calculations, python3 /tmp/loadpath_quantities.py CLAIMS.json
+checks arithmetic and dimensions without executing expressions. Each claim has
+id, source, inputs (name -> {value, unit}), expression, value and unit.
+Use compound units like kN/m**2 and small integer powers. Source references
+must be checked against the actual documents separately.
+"""
         except RuntimeError:
             pass
+        audit_cmd = None
+        if "loadpath_audit.py" in installed and os.environ.get("LOADPATH_AUDIT", "1") != "0":
+            roots = shlex.quote(str(task.get("workdir", "/app"))) + " /filesystem"
+            try:
+                r = await wire.shell("python3 /tmp/loadpath_audit.py snapshot /tmp/loadpath_baseline.json " + roots, 60)
+                if r.get("exit_code") == 0:
+                    audit_cmd = "python3 /tmp/loadpath_audit.py audit /tmp/loadpath_baseline.json " + roots
+            except RuntimeError:
+                pass
         await mcp.discover()
         turn_budget = max(1, min(180, int(os.environ.get("LOADPATH_TURNS", "90"))))
-        best = await loop(gateway, wire, mcp, SYSTEM, context, max_turns=turn_budget)
-        if os.environ.get("LOADPATH_REVIEW", "1") != "0" and wire.remaining() > 180 and not wire.cancelled.is_set():
-            review = await loop(gateway, wire, mcp, REVIEW, context + "\nWorker summary:\n" + best,
+        total = limits.get("agent_timeout_sec")
+        reserve = min(1800, max(60, int(total * .10))) if total else 0
+        if os.environ.get("LOADPATH_REVIEW", "1") == "0":
+            reserve = 0
+        best = await loop(gateway, wire, mcp, SYSTEM, context, max_turns=turn_budget, reserve=reserve)
+        audit_report = ""
+        if audit_cmd and wire.remaining() > 40:
+            result = await wire.shell(audit_cmd, 60)
+            audit_report = "\nFormat audit (warnings require human interpretation):\n" + clipped(result.get("output", ""), 12000)
+        if os.environ.get("LOADPATH_REVIEW", "1") != "0" and wire.remaining() > 20 and not wire.cancelled.is_set():
+            review = await loop(gateway, wire, mcp, REVIEW, context + "\nWorker summary:\n" + best + audit_report,
                                 review=True, max_turns=16)
-            if not re.match(r"^\s*PASS\b", review, re.I) and wire.remaining() > 120:
+            if not re.match(r"^\s*PASS\b", review, re.I) and wire.remaining() > 30:
                 best = await loop(gateway, wire, mcp, SYSTEM, context +
-                    "\nPrevious worker summary:\n" + best + "\nReview findings:\n" + review +
+                    "\nPrevious worker summary:\n" + best + "\nReview findings:\n" + review + audit_report +
                     "\nInspect existing files, fix verified gaps, and summarize final outputs.", max_turns=35)
+                if audit_cmd and wire.remaining() > 30:
+                    result = await wire.shell(audit_cmd, 30)
+                    with contextlib.suppress(Exception):
+                        await wire.send({"type": "log", "text": "Final format audit: " + clipped(result.get("output", ""), 3000)})
     except (TaskCancelled, TimeoutError):
         pass
     except Exception as exc:

@@ -26,7 +26,8 @@ A drawing can contain a dimension in one sheet and a governing note in another.
 A useful agent must retain the source, units and revision alongside a value.
 Loadpath prompts the worker to reconcile these inputs and to recompute key
 checks. The reviewer is given the original task and worker summary and can
-inspect actual files through the task tools.
+inspect actual files through the task tools. A bounded format audit checks
+changed files, while an optional arithmetic helper re-derives claims with units.
 
 **Complete after evaluation:** Add one real dev task, its source evidence,
 the worker's trajectory, the reviewer findings, and a comparison with a
@@ -38,7 +39,7 @@ licensed engineer's checking workflow. Identify the result and any shortcuts.
 specific evidence from outputs or trajectories. Compare the full harness
 against the review-off ablation. Include a failed idea only if it was tested.
 
-![Failure breakdown](figures/generated/failure-breakdown.svg)
+![Failure breakdown](../figures/generated/failure-breakdown.svg)
 
 ## Cross-model generalization
 
@@ -52,7 +53,7 @@ which improvements repeat across models and which do not.
 least two budgets. State the cost unit, measured coverage, and whether a
 plateau is supported. Estimate headroom only from the observed results.
 
-![Score versus cost](figures/generated/score-cost.svg)
+![Score versus cost](../figures/generated/score-cost.svg)
 
 ## Limitations
 

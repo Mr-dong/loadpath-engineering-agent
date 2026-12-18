@@ -45,7 +45,8 @@ class Gateway:
                 if response.status_code not in (408, 429, 500, 502, 503, 504):
                     response.raise_for_status()
                     data = response.json()
-                    return data["choices"][0]["message"], data.get("usage", {})
+                    choice = data["choices"][0]
+                    return {**choice["message"], "_finish_reason": choice.get("finish_reason")}, data.get("usage", {})
             except (httpx.TransportError, TimeoutError):
                 if attempt == 5:
                     raise

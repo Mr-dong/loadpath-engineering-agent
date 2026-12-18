@@ -13,6 +13,8 @@ evidence, produces requested files and requests a fresh review before finishing.
 - `model.py` calls an OpenAI-compatible gateway with bounded retry and timeout handling.
 - `harness.py` runs the worker, independent review and one repair pass. It supports
   shell-based computation, file operations, MCP search/calls and PDF/image previews.
+- `engineering.py`, `quantities.py` and `output_audit.py` provide task-local
+  inspection, dimensional arithmetic and changed-output checks.
 - `figures/` contains the cover, architecture diagram and scripts for plotting real results.
 - `docs/` contains the draft writeup and submission checklist.
 

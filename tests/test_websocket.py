@@ -44,6 +44,9 @@ class WebSocketTest(unittest.IsolatedAsyncioTestCase):
                             import base64
                             files[msg["path"]] = base64.b64decode(msg["content_b64"]).decode()
                             await ws.send(json.dumps({"type": "result", "id": msg["id"], "ok": True}))
+                        elif msg["type"] == "exec":
+                            await ws.send(json.dumps({"type": "result", "id": msg["id"],
+                                                      "exit_code": 0, "output": "{}"}))
                         elif msg["type"] == "done":
                             self.assertIn("hello.txt", msg["final_message"])
                             break
